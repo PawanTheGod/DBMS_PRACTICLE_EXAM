@@ -1,0 +1,728 @@
+# Database Lab — All 10 Practicals with Code
+
+---
+
+## Practical 1 — SQL DDL Commands
+
+```sql
+-- CREATE
+CREATE TABLE students (
+    roll_no NUMBER PRIMARY KEY,
+    name    VARCHAR2(50),
+    dept    VARCHAR2(30),
+    marks   NUMBER
+);
+
+-- ALTER: add column
+ALTER TABLE students ADD email VARCHAR2(100);
+
+-- ALTER: modify column
+ALTER TABLE students MODIFY name VARCHAR2(100);
+
+-- RENAME
+RENAME students TO stud_info;
+
+-- TRUNCATE (deletes all rows, keeps structure)
+TRUNCATE TABLE stud_info;
+
+-- DROP
+DROP TABLE stud_info;
+
+-- Recreate for DML demo
+CREATE TABLE students (
+    roll_no NUMBER PRIMARY KEY,
+    name    VARCHAR2(50),
+    dept    VARCHAR2(30),
+    marks   NUMBER
+);
+
+-- INSERT
+INSERT INTO students VALUES (1, 'Amit',  'CS', 85);
+INSERT INTO students VALUES (2, 'Priya', 'IT', 90);
+INSERT INTO students VALUES (3, 'Ravi',  'CS', 72);
+INSERT INTO students VALUES (4, 'Sneha', 'ME', 88);
+COMMIT;
+
+-- SELECT with WHERE
+SELECT * FROM students WHERE marks > 80;
+
+-- UPDATE
+UPDATE students SET marks = 95 WHERE roll_no = 2;
+
+-- DELETE
+DELETE FROM students WHERE roll_no = 4;
+
+-- Operators
+SELECT * FROM students WHERE dept = 'CS' AND marks > 75;
+SELECT * FROM students WHERE dept = 'CS' OR dept = 'IT';
+SELECT * FROM students WHERE marks BETWEEN 70 AND 90;
+SELECT * FROM students WHERE name LIKE 'A%';
+SELECT * FROM students WHERE dept IN ('CS', 'IT');
+
+-- Functions
+SELECT UPPER(name), LOWER(dept), LENGTH(name) FROM students;
+SELECT ROUND(marks, 0), MOD(marks, 10) FROM students;
+
+-- SET Operators
+SELECT name FROM students WHERE dept = 'CS'
+UNION
+SELECT name FROM students WHERE marks > 85;
+
+SELECT name FROM students WHERE dept = 'CS'
+INTERSECT
+SELECT name FROM students WHERE marks > 80;
+
+SELECT name FROM students WHERE dept = 'CS'
+MINUS
+SELECT name FROM students WHERE marks > 80;
+```
+
+---
+
+## Practical 2 — SQL DML: 10 Queries (Joins, Sub-queries, Views)
+
+```sql
+-- Setup tables
+CREATE TABLE dept (
+    dept_id   NUMBER PRIMARY KEY,
+    dept_name VARCHAR2(50),
+    location  VARCHAR2(50)
+);
+
+CREATE TABLE emp (
+    emp_id   NUMBER PRIMARY KEY,
+    emp_name VARCHAR2(50),
+    dept_id  NUMBER REFERENCES dept(dept_id),
+    salary   NUMBER,
+    mgr_id   NUMBER
+);
+
+INSERT INTO dept VALUES (10, 'CS',      'Pune');
+INSERT INTO dept VALUES (20, 'IT',      'Mumbai');
+INSERT INTO dept VALUES (30, 'Finance', 'Delhi');
+COMMIT;
+
+INSERT INTO emp VALUES (1, 'Amit',  10, 50000, NULL);
+INSERT INTO emp VALUES (2, 'Priya', 20, 60000, 1);
+INSERT INTO emp VALUES (3, 'Ravi',  10, 45000, 1);
+INSERT INTO emp VALUES (4, 'Sneha', 30, 55000, 2);
+INSERT INTO emp VALUES (5, 'Karan', 20, 70000, 1);
+COMMIT;
+
+-- Q1: INNER JOIN
+SELECT e.emp_name, d.dept_name
+FROM emp e INNER JOIN dept d ON e.dept_id = d.dept_id;
+
+-- Q2: LEFT OUTER JOIN
+SELECT e.emp_name, d.dept_name
+FROM emp e LEFT JOIN dept d ON e.dept_id = d.dept_id;
+
+-- Q3: RIGHT OUTER JOIN
+SELECT e.emp_name, d.dept_name
+FROM emp e RIGHT JOIN dept d ON e.dept_id = d.dept_id;
+
+-- Q4: FULL OUTER JOIN
+SELECT e.emp_name, d.dept_name
+FROM emp e FULL OUTER JOIN dept d ON e.dept_id = d.dept_id;
+
+-- Q5: SELF JOIN (employee and their manager)
+SELECT e.emp_name AS employee, m.emp_name AS manager
+FROM emp e LEFT JOIN emp m ON e.mgr_id = m.emp_id;
+
+-- Q6: Sub-query — employees earning above average salary
+SELECT emp_name, salary FROM emp
+WHERE salary > (SELECT AVG(salary) FROM emp);
+
+-- Q7: Sub-query with IN — employees in departments located in Pune
+SELECT emp_name FROM emp
+WHERE dept_id IN (SELECT dept_id FROM dept WHERE location = 'Pune');
+
+-- Q8: Correlated sub-query — employees who earn more than avg of their dept
+SELECT emp_name, salary FROM emp e
+WHERE salary > (
+    SELECT AVG(salary) FROM emp WHERE dept_id = e.dept_id
+);
+
+-- Q9: VIEW creation and query
+CREATE VIEW high_earners AS
+SELECT emp_name, salary, dept_id FROM emp WHERE salary > 55000;
+
+SELECT * FROM high_earners;
+
+-- Q10: VIEW with JOIN
+CREATE VIEW emp_dept_view AS
+SELECT e.emp_name, e.salary, d.dept_name, d.location
+FROM emp e JOIN dept d ON e.dept_id = d.dept_id;
+
+SELECT * FROM emp_dept_view WHERE location = 'Pune';
+```
+
+---
+
+## Practical 3 — PL/SQL Procedure + Function (Zip Code)
+
+```sql
+-- Create zip code table
+CREATE TABLE zip_codes (
+    zip_code NUMBER PRIMARY KEY,
+    city     VARCHAR2(50),
+    state    VARCHAR2(50)
+);
+
+-- PROCEDURE to insert zip code
+CREATE OR REPLACE PROCEDURE insert_zip (
+    p_zip   IN NUMBER,
+    p_city  IN VARCHAR2,
+    p_state IN VARCHAR2
+)
+AS
+    v_count NUMBER;
+BEGIN
+    SELECT COUNT(*) INTO v_count
+    FROM zip_codes WHERE zip_code = p_zip;
+
+    IF v_count > 0 THEN
+        RAISE_APPLICATION_ERROR(-20001,
+            'Error: Zip code ' || p_zip || ' already exists!');
+    ELSE
+        INSERT INTO zip_codes VALUES (p_zip, p_city, p_state);
+        COMMIT;
+        DBMS_OUTPUT.PUT_LINE('Zip code inserted successfully.');
+    END IF;
+END;
+/
+
+-- FUNCTION to check if zip exists (returns BOOLEAN-like VARCHAR)
+CREATE OR REPLACE FUNCTION zip_exists (p_zip IN NUMBER)
+RETURN VARCHAR2
+AS
+    v_count NUMBER;
+BEGIN
+    SELECT COUNT(*) INTO v_count
+    FROM zip_codes WHERE zip_code = p_zip;
+
+    IF v_count > 0 THEN
+        RETURN 'EXISTS';
+    ELSE
+        RETURN 'NOT EXISTS';
+    END IF;
+END;
+/
+
+-- ANONYMOUS BLOCK — calls procedure with your zip code
+DECLARE
+    v_status VARCHAR2(20);
+BEGIN
+    -- Check first using function
+    v_status := zip_exists(411033);
+    DBMS_OUTPUT.PUT_LINE('Status before insert: ' || v_status);
+
+    -- Insert using procedure
+    insert_zip(411033, 'Pune', 'Maharashtra');
+
+    -- Try duplicate — will raise exception
+    insert_zip(411033, 'Pune', 'Maharashtra');
+
+EXCEPTION
+    WHEN OTHERS THEN
+        DBMS_OUTPUT.PUT_LINE('Exception caught: ' || SQLERRM);
+END;
+/
+```
+
+---
+
+## Practical 4 — PL/SQL Implicit Cursor
+
+```sql
+-- Tables setup
+CREATE TABLE all_students (
+    roll_no   NUMBER,
+    name      VARCHAR2(50),
+    dept_name VARCHAR2(50),
+    marks     NUMBER
+);
+
+CREATE TABLE cs_students (
+    roll_no NUMBER,
+    name    VARCHAR2(50),
+    marks   NUMBER
+);
+
+CREATE TABLE it_students (
+    roll_no NUMBER,
+    name    VARCHAR2(50),
+    marks   NUMBER
+);
+
+INSERT INTO all_students VALUES (1, 'Amit',  'CS', 85);
+INSERT INTO all_students VALUES (2, 'Priya', 'IT', 90);
+INSERT INTO all_students VALUES (3, 'Ravi',  'CS', 72);
+INSERT INTO all_students VALUES (4, 'Sneha', 'IT', 88);
+INSERT INTO all_students VALUES (5, 'Karan', 'CS', 91);
+COMMIT;
+
+-- PL/SQL block with implicit cursor
+DECLARE
+    v_roll   all_students.roll_no%TYPE;
+    v_name   all_students.name%TYPE;
+    v_dept   all_students.dept_name%TYPE;
+    v_marks  all_students.marks%TYPE;
+
+    CURSOR c_students IS
+        SELECT roll_no, name, dept_name, marks FROM all_students;
+BEGIN
+    OPEN c_students;
+    LOOP
+        FETCH c_students INTO v_roll, v_name, v_dept, v_marks;
+        EXIT WHEN c_students%NOTFOUND;
+
+        -- Distribute to respective tables
+        IF v_dept = 'CS' THEN
+            INSERT INTO cs_students VALUES (v_roll, v_name, v_marks);
+        ELSIF v_dept = 'IT' THEN
+            INSERT INTO it_students VALUES (v_roll, v_name, v_marks);
+        END IF;
+    END LOOP;
+    CLOSE c_students;
+    COMMIT;
+
+    -- Print students with department names
+    DBMS_OUTPUT.PUT_LINE('--- Student List ---');
+    FOR rec IN (
+        SELECT name, dept_name FROM all_students ORDER BY dept_name
+    ) LOOP
+        DBMS_OUTPUT.PUT_LINE('Name: ' || rec.name ||
+                             ' | Department: ' || rec.dept_name);
+    END LOOP;
+
+    DBMS_OUTPUT.PUT_LINE('Rows inserted by cursor: ' ||
+                          SQL%ROWCOUNT);
+END;
+/
+```
+
+---
+
+## Practical 5 — MySQL Connectivity (Python)
+
+```python
+# pip install mysql-connector-python
+
+import mysql.connector
+
+conn = mysql.connector.connect(
+    host="localhost",
+    user="root",
+    password="your_password",
+    database="college_db"
+)
+cursor = conn.cursor()
+
+# CREATE table
+cursor.execute("""
+    CREATE TABLE IF NOT EXISTS students (
+        roll_no INT PRIMARY KEY AUTO_INCREMENT,
+        name    VARCHAR(50),
+        dept    VARCHAR(30),
+        marks   FLOAT
+    )
+""")
+
+def add_student(name, dept, marks):
+    cursor.execute(
+        "INSERT INTO students (name, dept, marks) VALUES (%s, %s, %s)",
+        (name, dept, marks)
+    )
+    conn.commit()
+    print(f"Added: {name}")
+
+def view_students():
+    cursor.execute("SELECT * FROM students")
+    rows = cursor.fetchall()
+    print("\n--- Students ---")
+    for r in rows:
+        print(f"Roll: {r[0]} | Name: {r[1]} | Dept: {r[2]} | Marks: {r[3]}")
+
+def edit_student(roll_no, new_marks):
+    cursor.execute(
+        "UPDATE students SET marks = %s WHERE roll_no = %s",
+        (new_marks, roll_no)
+    )
+    conn.commit()
+    print(f"Updated roll {roll_no} marks to {new_marks}")
+
+def delete_student(roll_no):
+    cursor.execute("DELETE FROM students WHERE roll_no = %s", (roll_no,))
+    conn.commit()
+    print(f"Deleted roll {roll_no}")
+
+# Navigation demo
+add_student("Amit",  "CS", 85)
+add_student("Priya", "IT", 90)
+add_student("Ravi",  "CS", 72)
+view_students()
+edit_student(1, 95)
+view_students()
+delete_student(3)
+view_students()
+
+cursor.close()
+conn.close()
+```
+
+---
+
+## Practical 6 — MongoDB CRUD Operations
+
+```javascript
+// Run in mongosh
+
+use college_db
+
+// CREATE — insertOne / insertMany
+db.students.insertOne({
+    roll_no: 1, name: "Amit", dept: "CS", marks: 85
+})
+
+db.students.insertMany([
+    { roll_no: 2, name: "Priya", dept: "IT",  marks: 90 },
+    { roll_no: 3, name: "Ravi",  dept: "CS",  marks: 72 },
+    { roll_no: 4, name: "Sneha", dept: "ME",  marks: 88 }
+])
+
+// READ
+db.students.find()                            // all
+db.students.find({ dept: "CS" })              // filter
+db.students.find({ marks: { $gt: 80 } })      // operator
+db.students.findOne({ roll_no: 1 })           // single
+
+// Logical operators
+db.students.find({ $and: [{ dept: "CS" }, { marks: { $gt: 75 } }] })
+db.students.find({ $or:  [{ dept: "CS" }, { marks: { $gt: 85 } }] })
+
+// UPDATE
+db.students.updateOne(
+    { roll_no: 1 },
+    { $set: { marks: 95 } }
+)
+
+db.students.updateMany(
+    { dept: "CS" },
+    { $set: { dept: "Computer Science" } }
+)
+
+// SAVE (upsert pattern)
+db.students.save({
+    roll_no: 5, name: "Karan", dept: "IT", marks: 78
+})
+
+// DELETE
+db.students.deleteOne({ roll_no: 4 })
+db.students.deleteMany({ marks: { $lt: 75 } })
+```
+
+---
+
+## Practical 7 — MongoDB Aggregation & Indexing
+
+```javascript
+use college_db
+
+// --- AGGREGATION ---
+
+// $match + $group — avg marks per dept
+db.students.aggregate([
+    { $match: { marks: { $gt: 60 } } },
+    { $group: {
+        _id: "$dept",
+        avg_marks:  { $avg: "$marks" },
+        max_marks:  { $max: "$marks" },
+        count:      { $sum: 1 }
+    }},
+    { $sort: { avg_marks: -1 } }
+])
+
+// $project — reshape output
+db.students.aggregate([
+    { $project: {
+        name: 1,
+        dept: 1,
+        grade: {
+            $cond: {
+                if:   { $gte: ["$marks", 85] },
+                then: "A",
+                else: "B"
+            }
+        }
+    }}
+])
+
+// $lookup — JOIN students with dept collection
+db.departments.insertMany([
+    { dept: "CS", hod: "Dr. Sharma" },
+    { dept: "IT", hod: "Dr. Patil"  }
+])
+
+db.students.aggregate([
+    { $lookup: {
+        from:         "departments",
+        localField:   "dept",
+        foreignField: "dept",
+        as:           "dept_info"
+    }}
+])
+
+// $unwind + $sort + $limit
+db.students.aggregate([
+    { $sort:  { marks: -1 } },
+    { $limit: 3 },
+    { $project: { name: 1, marks: 1, _id: 0 } }
+])
+
+// --- INDEXING ---
+
+// Create single-field index
+db.students.createIndex({ roll_no: 1 })
+
+// Compound index
+db.students.createIndex({ dept: 1, marks: -1 })
+
+// Text index (for search)
+db.students.createIndex({ name: "text" })
+db.students.find({ $text: { $search: "Amit" } })
+
+// View all indexes
+db.students.getIndexes()
+
+// Drop index
+db.students.dropIndex({ dept: 1, marks: -1 })
+
+// Explain query (check if index is used)
+db.students.find({ roll_no: 1 }).explain("executionStats")
+```
+
+---
+
+## Practical 8 — MongoDB MapReduce
+
+```javascript
+use college_db
+
+// MapReduce: count students per department
+var mapFn = function () {
+    emit(this.dept, { count: 1, total_marks: this.marks });
+};
+
+var reduceFn = function (key, values) {
+    var result = { count: 0, total_marks: 0 };
+    values.forEach(function (v) {
+        result.count       += v.count;
+        result.total_marks += v.total_marks;
+    });
+    return result;
+};
+
+var finalizeFn = function (key, reducedVal) {
+    reducedVal.avg_marks = reducedVal.total_marks / reducedVal.count;
+    return reducedVal;
+};
+
+db.students.mapReduce(
+    mapFn,
+    reduceFn,
+    {
+        out:      "dept_summary",   // output collection
+        finalize: finalizeFn
+    }
+)
+
+// View result
+db.dept_summary.find().pretty()
+
+/* Expected output:
+{ _id: "CS", value: { count: 2, total_marks: 175, avg_marks: 87.5 } }
+{ _id: "IT", value: { count: 2, total_marks: 168, avg_marks: 84   } }
+*/
+```
+
+> **Note:** In MongoDB 5+, MapReduce is deprecated. Use `aggregate` with `$group` instead (shown in Practical 7). But for exams, the above syntax is what's asked.
+
+---
+
+## Practical 9 — MongoDB Connectivity (Python)
+
+```python
+# pip install pymongo
+
+from pymongo import MongoClient
+
+client = MongoClient("mongodb://localhost:27017/")
+db     = client["college_db"]
+col    = db["students"]
+
+def add(name, dept, marks):
+    col.insert_one({"name": name, "dept": dept, "marks": marks})
+    print(f"Added: {name}")
+
+def view():
+    print("\n--- Students ---")
+    for s in col.find():
+        print(f"Name: {s['name']} | Dept: {s['dept']} | Marks: {s['marks']}")
+
+def edit(name, new_marks):
+    col.update_one({"name": name}, {"$set": {"marks": new_marks}})
+    print(f"Updated {name} → {new_marks}")
+
+def delete(name):
+    col.delete_one({"name": name})
+    print(f"Deleted: {name}")
+
+# Navigation operations
+add("Amit",  "CS", 85)
+add("Priya", "IT", 90)
+add("Ravi",  "CS", 72)
+view()
+edit("Amit", 95)
+view()
+delete("Ravi")
+view()
+
+client.close()
+```
+
+---
+
+## Practical 10 — Three-Tier Application
+
+### Architecture
+```
+Tier 1 (Frontend)  →  HTML + JS
+Tier 2 (App Server) →  Python Flask (REST API)
+Tier 3 (Database)   →  MySQL
+```
+
+**app.py (Backend — Flask)**
+```python
+from flask import Flask, request, jsonify
+import mysql.connector
+
+app = Flask(__name__)
+
+def get_db():
+    return mysql.connector.connect(
+        host="localhost", user="root",
+        password="your_password", database="college_db"
+    )
+
+@app.route("/students", methods=["GET"])
+def get_students():
+    db = get_db(); cur = db.cursor()
+    cur.execute("SELECT * FROM students")
+    rows = cur.fetchall()
+    return jsonify([{"id": r[0], "name": r[1],
+                     "dept": r[2], "marks": r[3]} for r in rows])
+
+@app.route("/students", methods=["POST"])
+def add_student():
+    data = request.json
+    db = get_db(); cur = db.cursor()
+    cur.execute("INSERT INTO students (name, dept, marks) VALUES (%s,%s,%s)",
+                (data["name"], data["dept"], data["marks"]))
+    db.commit()
+    return jsonify({"msg": "Student added"}), 201
+
+@app.route("/students/<int:id>", methods=["PUT"])
+def update_student(id):
+    data = request.json
+    db = get_db(); cur = db.cursor()
+    cur.execute("UPDATE students SET marks=%s WHERE roll_no=%s",
+                (data["marks"], id))
+    db.commit()
+    return jsonify({"msg": "Updated"})
+
+@app.route("/students/<int:id>", methods=["DELETE"])
+def delete_student(id):
+    db = get_db(); cur = db.cursor()
+    cur.execute("DELETE FROM students WHERE roll_no=%s", (id,))
+    db.commit()
+    return jsonify({"msg": "Deleted"})
+
+if __name__ == "__main__":
+    app.run(debug=True)
+```
+
+**index.html (Frontend)**
+```html
+<!DOCTYPE html>
+<html>
+<head><title>Student Manager</title></head>
+<body>
+<h2>Student Management (3-Tier)</h2>
+
+<input id="name"  placeholder="Name">
+<input id="dept"  placeholder="Dept">
+<input id="marks" placeholder="Marks" type="number">
+<button onclick="addStudent()">Add</button>
+
+<table border="1" id="tbl">
+  <tr><th>ID</th><th>Name</th><th>Dept</th><th>Marks</th><th>Action</th></tr>
+</table>
+
+<script>
+const API = "http://localhost:5000";
+
+async function loadStudents() {
+    const res  = await fetch(`${API}/students`);
+    const data = await res.json();
+    const tbl  = document.getElementById("tbl");
+    tbl.innerHTML = "<tr><th>ID</th><th>Name</th><th>Dept</th><th>Marks</th><th>Action</th></tr>";
+    data.forEach(s => {
+        tbl.innerHTML += `<tr>
+            <td>${s.id}</td><td>${s.name}</td>
+            <td>${s.dept}</td><td>${s.marks}</td>
+            <td><button onclick="deleteStudent(${s.id})">Delete</button></td>
+        </tr>`;
+    });
+}
+
+async function addStudent() {
+    await fetch(`${API}/students`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+            name:  document.getElementById("name").value,
+            dept:  document.getElementById("dept").value,
+            marks: document.getElementById("marks").value
+        })
+    });
+    loadStudents();
+}
+
+async function deleteStudent(id) {
+    await fetch(`${API}/students/${id}`, { method: "DELETE" });
+    loadStudents();
+}
+
+loadStudents();
+</script>
+</body>
+</html>
+```
+
+---
+
+## Quick Revision Summary
+
+| # | Topic | Key Concept |
+|---|-------|-------------|
+| 1 | DDL + DML | CREATE/ALTER/DROP + INSERT/UPDATE/DELETE |
+| 2 | SQL Queries | 5 types of JOINs, sub-queries, VIEWs |
+| 3 | PL/SQL Proc+Func | Exception handling, `RAISE_APPLICATION_ERROR` |
+| 4 | Implicit Cursor | `FETCH`, `%NOTFOUND`, `SQL%ROWCOUNT` |
+| 5 | MySQL+Python | `mysql-connector`, CRUD operations |
+| 6 | MongoDB CRUD | `insertMany`, `find`, `updateOne`, `deleteOne` |
+| 7 | Aggregation+Index | `$group`, `$match`, `$lookup`, `createIndex` |
+| 8 | MapReduce | `emit`, `reduce`, `finalize`, output collection |
+| 9 | MongoDB+Python | `pymongo`, `MongoClient` |
+| 10 | 3-Tier App | HTML → Flask API → MySQL |
